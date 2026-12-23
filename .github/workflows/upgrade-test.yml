@@ -71,7 +71,9 @@ jobs:
       - name: حفظ اللوج
         if: always()
         run: |
-          adb logcat -d > logcat.txt 2>/dev/null || true
+          # adb ممكن يعلّق بعد ما المحاكي يقفل، فبمهلة صريحة بدل ما يوقف الـjob كله
+          timeout 30 adb logcat -d > logcat.txt 2>/dev/null || true
+          echo "حجم اللوج: $(wc -c < logcat.txt 2>/dev/null || echo 0) بايت"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

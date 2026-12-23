@@ -1,0 +1,80 @@
+name: upgrade-test
+
+# اختبار الترقية على محاكي حقيقي: تثبيت نسخة قديمة، بعدين الجديدة فوقها بـadb install -r،
+# وقراءة versionName قبل وبعد. الفحوص الستاتيكية (شهادة/كود/تتابع) مش بديل عن ده.
+on:
+  workflow_dispatch:
+    inputs:
+      old_tag:
+        description: "الإصدار القديم (هيتثبت الأول)"
+        required: true
+        default: "v0.4.101"
+      new_tag:
+        description: "الإصدار الجديد (هيتثبت فوقه)"
+        required: true
+        default: "v0.4.102"
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD_TAG: ${{ inputs.old_tag }}
+      NEW_TAG: ${{ inputs.new_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: تنزيل النسختين من الإصدارات
+        run: |
+          set -euo pipefail
+          mkdir -p apks
+          gh release download "$OLD_TAG" --pattern '*.apk' --dir apks/old --repo "${{ github.repository }}"
+          gh release download "$NEW_TAG" --pattern '*.apk' --dir apks/new --repo "${{ github.repository }}"
+          ls -l apks/old apks/new
+          echo "OLD_APK=$(ls apks/old/*.apk | head -1)" >> "$GITHUB_ENV"
+          echo "NEW_APK=$(ls apks/new/*.apk | head -1)" >> "$GITHUB_ENV"
+
+      - name: تشغيل المحاكي واختبار الترقية
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            PKG=com.aladdinadv.pharmacy
+            echo "==== ١) تثبيت القديم: $OLD_TAG ===="
+            adb install -r "$OLD_APK"
+            OLD_VER=$(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d '\r')
+            echo "versionName بعد تثبيت القديم: $OLD_VER"
+            echo "==== ٢) تثبيت الجديد فوقه: $NEW_TAG ===="
+            adb install -r "$NEW_APK"
+            NEW_VER=$(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d '\r')
+            echo "versionName بعد تثبيت الجديد: $NEW_VER"
+            echo "==== ٣) الحزمة على الجهاز ===="
+            adb shell dumpsys package $PKG | grep -E "versionName|versionCode|firstInstallTime|lastUpdateTime" | head -6
+            echo "==== ٤) التطبيق بيفتح؟ ===="
+            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
+            sleep 5
+            adb shell pidof $PKG && echo "التطبيق شغّال" || echo "التطبيق مش شغّال"
+            echo "==== النتيجة ===="
+            echo "old=$OLD_VER"
+            echo "new=$NEW_VER"
+            if [ "$OLD_VER" = "$NEW_VER" ]; then echo "::error::النسخة ما اتغيرتش بعد التثبيت — الترقية فشلت"; exit 1; fi
+            echo "الترقية نجحت: من $OLD_VER لـ$NEW_VER"
+
+      - name: حفظ اللوج
+        if: always()
+        run: |
+          adb logcat -d > logcat.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-test-log
+          path: logcat.txt
+          if-no-files-found: ignore

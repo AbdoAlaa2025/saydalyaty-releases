@@ -41,12 +41,12 @@ jobs:
       - name: تشغيل المحاكي واختبار الترقية
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          # API 30 أخف من 34، فبيقدر يقلع بمحاكاة برمجية لو الـrunner مالوش KVM.
+          # ومهلة الإقلاع ١٥ دقيقة بدل ١٠، عشان المحاكاة البرمجية بطيئة.
+          api-level: 30
           target: google_apis
           arch: x86_64
-          # إجبار التسريع: لو الـrunner مالوش KVM يفشل بسرعة بدل ما يعلّق ١٠ دقايق
-          # في محاكاة برمجية وبعدها timeout (اللي حصل في أول تشغيل).
-          disable-linux-hw-accel: false
+          emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           disable-animations: true
           script: |

@@ -56,28 +56,7 @@ jobs:
           arch: x86_64
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           disable-animations: true
-          script: |
-            set -euo pipefail
-            PKG=com.aladdinadv.pharmacy
-            echo "==== ١) تثبيت القديم: $OLD_TAG ===="
-            adb install -r "$OLD_APK"
-            OLD_VER=$(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d '\r')
-            echo "versionName بعد تثبيت القديم: $OLD_VER"
-            echo "==== ٢) تثبيت الجديد فوقه: $NEW_TAG ===="
-            adb install -r "$NEW_APK"
-            NEW_VER=$(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d '\r')
-            echo "versionName بعد تثبيت الجديد: $NEW_VER"
-            echo "==== ٣) الحزمة على الجهاز ===="
-            adb shell dumpsys package $PKG | grep -E "versionName|versionCode|firstInstallTime|lastUpdateTime" | head -6
-            echo "==== ٤) التطبيق بيفتح؟ ===="
-            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 || true
-            sleep 5
-            adb shell pidof $PKG && echo "التطبيق شغّال" || echo "التطبيق مش شغّال"
-            echo "==== النتيجة ===="
-            echo "old=$OLD_VER"
-            echo "new=$NEW_VER"
-            if [ "$OLD_VER" = "$NEW_VER" ]; then echo "::error::النسخة ما اتغيرتش بعد التثبيت — الترقية فشلت"; exit 1; fi
-            echo "الترقية نجحت: من $OLD_VER لـ$NEW_VER"
+          script: bash ci/upgrade.sh
 
       - name: حفظ اللوج
         if: always()

@@ -26,6 +26,15 @@ jobs:
       OLD_TAG: ${{ inputs.old_tag }}
       NEW_TAG: ${{ inputs.new_tag }}
     steps:
+      # تفعيل KVM — من غير السطور دي المحاكي بيمشي بمحاكاة برمجية وبيفشل في الإقلاع.
+      # (نفس خطوة عربيتي ونيو زي اللي شغالة عندهم.)
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+
       - uses: actions/checkout@v4
 
       - name: تنزيل النسختين من الإصدارات
@@ -41,12 +50,10 @@ jobs:
       - name: تشغيل المحاكي واختبار الترقية
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          # API 30 أخف من 34، فبيقدر يقلع بمحاكاة برمجية لو الـrunner مالوش KVM.
-          # ومهلة الإقلاع ١٥ دقيقة بدل ١٠، عشان المحاكاة البرمجية بطيئة.
-          api-level: 30
+          api-level: 34
+          profile: pixel_6
           target: google_apis
           arch: x86_64
-          emulator-boot-timeout: 900
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           disable-animations: true
           script: |

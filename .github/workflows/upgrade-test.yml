@@ -70,6 +70,5 @@ jobs:
           name: upgrade-test-log
           path: |
             logcat.txt
-            screen-splash.png
-            screen-after.png
+            screen-*.png
           if-no-files-found: ignore

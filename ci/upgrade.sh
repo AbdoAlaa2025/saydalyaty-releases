@@ -27,8 +27,8 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 
 adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 # سلسلة لقطات كل ١.٥ ثانية: شاشة البداية بتظهر في لحظة مش ثابتة على المحاكي
-for i in 1 2 3 4 5 6 7 8; do
-  sleep 1.5
+for i in $(seq 1 16); do
+  sleep 0.5
   adb exec-out screencap -p > "$OUT/frame-$i.png" 2>/dev/null || true
 done
 ls -l "$OUT"/screen-*.png 2>/dev/null || true

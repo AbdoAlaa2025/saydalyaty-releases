@@ -20,7 +20,17 @@ echo "بعد تثبيت الجديد: versionName=$NEW_VER versionCode=$NEW_CODE
 echo "==== ٣) بيانات الحزمة على الجهاز ===="
 adb shell dumpsys package "$PKG" | grep -E "versionName|versionCode|firstInstallTime|lastUpdateTime" | head -6
 
-echo "==== ٤) التطبيق بيفتح؟ ===="
+echo "==== ٤) لقطة من شاشة البداية الفعلية ===="
+OUT="${GITHUB_WORKSPACE:-$(pwd)}"
+adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+sleep 1
+adb exec-out screencap -p > "$OUT/screen-splash.png" 2>/dev/null || true
+sleep 6
+adb exec-out screencap -p > "$OUT/screen-after.png" 2>/dev/null || true
+ls -l "$OUT"/screen-*.png 2>/dev/null || true
+
+echo "==== ٥) التطبيق بيفتح؟ ===="
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
 sleep 6
 if adb shell pidof "$PKG" >/dev/null 2>&1; then echo "التطبيق شغّال"; else echo "التطبيق مش شغّال (مش شرط فشل)"; fi

@@ -68,5 +68,8 @@ jobs:
         if: always()
         with:
           name: upgrade-test-log
-          path: logcat.txt
+          path: |
+            logcat.txt
+            screen-splash.png
+            screen-after.png
           if-no-files-found: ignore

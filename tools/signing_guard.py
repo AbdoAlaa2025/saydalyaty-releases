@@ -431,9 +431,19 @@ def bind_apk_to_run(run_id,repo,token,want_sha):
     return None,seen,('مفيش APK جوه artifacts الـrun %s — مش قادر أربط الـAPK بالكوميت'%run_id if not err else err)
 
 def _public(url):
-    """بينزّل لينك عام (اللوج المنشور) من غير أي توكن."""
-    req=urllib.request.Request(url,headers={'User-Agent':'signing-guard'})
-    return urllib.request.urlopen(req,timeout=60).read().decode('utf-8','replace')
+    """بينزّل لينك عام (اللوج المنشور) من غير أي توكن.
+    503/timeout من الشبكة مش رفض للإصدار — بنعيد المحاولة قبل ما نحكم.
+    (حصل فعلًا: raw.githubusercontent رجّع 503 Backend.max_conn وإصدار سليم اترجّع draft.)"""
+    import time as _t
+    last=None
+    for i in range(4):
+        try:
+            req=urllib.request.Request(url,headers={'User-Agent':'signing-guard','Cache-Control':'no-cache'})
+            return urllib.request.urlopen(req,timeout=60).read().decode('utf-8','replace')
+        except Exception as e:
+            last=e
+            _t.sleep(2*(i+1))
+    raise last
 
 def _read_log(txt,has_tests):
     """بيرجّع (عدد التستات, أدلة الفشل, هل فيه دليل rc=0).

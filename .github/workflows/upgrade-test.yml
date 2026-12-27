@@ -70,5 +70,5 @@ jobs:
           name: upgrade-test-log
           path: |
             logcat.txt
-            screen-*.png
+            frame-*.png
           if-no-files-found: ignore

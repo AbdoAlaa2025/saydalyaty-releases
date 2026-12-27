@@ -26,12 +26,11 @@ OUT="${GITHUB_WORKSPACE:-$(pwd)}"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb shell am force-stop "$PKG" >/dev/null 2>&1 || true
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
-sleep 2
-adb exec-out screencap -p > "$OUT/screen-1-system.png" 2>/dev/null || true
-sleep 2
-adb exec-out screencap -p > "$OUT/screen-2-splash.png" 2>/dev/null || true
-sleep 7
-adb exec-out screencap -p > "$OUT/screen-3-app.png" 2>/dev/null || true
+# سلسلة لقطات كل ١.٥ ثانية: شاشة البداية بتظهر في لحظة مش ثابتة على المحاكي
+for i in 1 2 3 4 5 6 7 8; do
+  sleep 1.5
+  adb exec-out screencap -p > "$OUT/frame-$i.png" 2>/dev/null || true
+done
 ls -l "$OUT"/screen-*.png 2>/dev/null || true
 
 echo "==== ٥) التطبيق بيفتح؟ ===="

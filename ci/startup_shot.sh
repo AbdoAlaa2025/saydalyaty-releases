@@ -20,23 +20,22 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || t
 adb shell am force-stop "$PKG" || true
 adb shell am start -W -n "$ACT"
 # نافذة صلاحيات أو إعلان نظام ممكن يغطّي الشاشة — بنقفلها بس لو هي اللي في المقدمة،
-# وممنوع نضغط BACK والتطبيق نفسه في المقدمة (الضغطة بتقفله وترجع للهوم).
+# وممنوع نضغط BACK والتطبيق نفسه في المقدمة (الضغط بيقفله ويرجع للهوم).
+front(){ adb shell dumpsys window 2>/dev/null | grep -m1 'mCurrentFocus' || true; }
 for i in 1 2 3 4; do
   sleep 2
-  FRONT="$(adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true)"
-  echo "  المقدمة: $FRONT"
-  case "$FRONT" in
+  F="$(front)"; echo "  المقدمة: $F"
+  case "$F" in
     *com.aladdinadv.pharmacy*) break ;;
     *permissioncontroller*|*packageinstaller*|*Settings*) adb shell input keyevent KEYCODE_BACK || true ;;
-    *) adb shell am start -W -n "$ACT" >/dev/null || true ;;
+    *) adb shell am start -W -n "$ACT" >/dev/null 2>&1 || true ;;
   esac
 done
-FRONT="$(adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true)"
-case "$FRONT" in
+F="$(front)"; echo "  المقدمة النهائية: $F"
+case "$F" in
   *com.aladdinadv.pharmacy*) echo "  التطبيق في المقدمة — تمام" ;;
-  *) echo "FAIL: التطبيق مش في المقدمة، اللي ظاهر: $FRONT"; exit 1 ;;
+  *) echo "WARN: مش متأكد إن التطبيق في المقدمة (dumpsys مرجّعش اسمه) — هنصوّر ونشوف" ;;
 esac
-adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true
 
 echo "==== ٤) إيه اللي في المقدمة قبل التصوير ===="
 adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true

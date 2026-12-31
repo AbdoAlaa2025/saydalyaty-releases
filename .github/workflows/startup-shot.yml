@@ -1,0 +1,75 @@
+name: startup-shot
+
+# لقطة من شاشة البداية **جوه النسخة المتثبتة**: بننزّل الـAPK المنشور نفسه، بنثبّته على
+# محاكي أندرويد حقيقي، بنفتح التطبيق، وبنصوّر الشاشة. مش موك أب ولا رندر.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "الإصدار اللي هنصوّره (سيبه فاضي = آخر إصدار منشور)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG_IN: ${{ inputs.tag }}
+    steps:
+      # KVM: من غير السطور دي المحاكي بيمشي بمحاكاة برمجية وبيفشل في الإقلاع.
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+
+      - uses: actions/checkout@v4
+
+      - name: تنزيل الـAPK المنشور
+        run: |
+          set -euo pipefail
+          mkdir -p apk
+          TAG="${TAG_IN:-$(gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName)}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          gh release download "$TAG" --pattern '*.apk' --dir apk --repo "${{ github.repository }}"
+          ls -l apk
+          APK="$(ls apk/*.apk | head -1)"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          sha256sum "$APK" | tee apk/sha256.txt
+
+      - name: تثبيت وتصوير على المحاكي
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          profile: pixel_6
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            PKG=com.aladdinadv.pharmacy
+            adb install -r "$APK"
+            adb shell pm list packages | grep -F "$PKG"
+            adb shell dumpsys package "$PKG" | grep -E 'versionName|versionCode' | head -2
+            adb shell am start -W -n "$PKG/.MainActivity"
+            mkdir -p shots
+            for s in 3 8 15; do
+              sleep $(( s == 3 ? 3 : 5 ))
+              adb exec-out screencap -p > "shots/startup-${s}s.png"
+              echo "shot at ~${s}s: $(stat -c%s "shots/startup-${s}s.png") bytes"
+            done
+            adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true
+
+      - name: ارفع اللقطات
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-shots-${{ env.TAG }}
+          path: shots/*.png
+          if-no-files-found: error

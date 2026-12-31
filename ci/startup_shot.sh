@@ -19,8 +19,23 @@ adb shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null || true
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb shell am force-stop "$PKG" || true
 adb shell am start -W -n "$ACT"
-# لو ظهرت نافذة صلاحيات أو إعلان نظام، اقفلها قبل التصوير
-sleep 2; adb shell input keyevent KEYCODE_BACK || true; sleep 1
+# نافذة صلاحيات أو إعلان نظام ممكن يغطّي الشاشة — بنقفلها بس لو هي اللي في المقدمة،
+# وممنوع نضغط BACK والتطبيق نفسه في المقدمة (الضغطة بتقفله وترجع للهوم).
+for i in 1 2 3 4; do
+  sleep 2
+  FRONT="$(adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true)"
+  echo "  المقدمة: $FRONT"
+  case "$FRONT" in
+    *com.aladdinadv.pharmacy*) break ;;
+    *permissioncontroller*|*packageinstaller*|*Settings*) adb shell input keyevent KEYCODE_BACK || true ;;
+    *) adb shell am start -W -n "$ACT" >/dev/null || true ;;
+  esac
+done
+FRONT="$(adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true)"
+case "$FRONT" in
+  *com.aladdinadv.pharmacy*) echo "  التطبيق في المقدمة — تمام" ;;
+  *) echo "FAIL: التطبيق مش في المقدمة، اللي ظاهر: $FRONT"; exit 1 ;;
+esac
 adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true
 
 echo "==== ٤) إيه اللي في المقدمة قبل التصوير ===="

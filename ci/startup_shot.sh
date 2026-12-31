@@ -26,4 +26,9 @@ sleep 7;  adb exec-out screencap -p > shots/startup-15s.png
 for f in shots/*.png; do echo "$f: $(stat -c%s "$f") bytes"; done
 # لقطة صغيرة الحجم = شاشة سودة أو فاضية، فبنفشل بدل ما نبعت صورة مش مفيدة
 for f in shots/*.png; do s=$(stat -c%s "$f"); [ "$s" -gt 20000 ] || { echo "FAIL: $f صغيرة ($s بايت) — الشاشة مش مرسومة"; exit 1; }; done
+echo "==== ٥) إيه اللي على الشاشة فعلًا (نص) ===="
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+adb shell cat /sdcard/ui.xml 2>/dev/null | head -c 1500 || true
+echo
+adb shell wm size; adb shell wm density
 echo "OK: اللقطات اتاخدت"

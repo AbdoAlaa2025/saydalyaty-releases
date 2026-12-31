@@ -53,3 +53,10 @@ jobs:
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           disable-animations: true
           script: bash ci/startup_shot.sh
+
+      - name: ارفع اللقطات
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-shots-${{ env.TAG }}
+          path: shots/*.png
+          if-no-files-found: error

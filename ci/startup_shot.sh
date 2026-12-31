@@ -7,18 +7,26 @@ ACT="$PKG/.MainActivity"
 
 echo "==== ١) تثبيت الـAPK المنشور ===="
 ls -l "$APK"
-adb install -r "$APK"
+# -g: منح الصلاحيات وقت التثبيت عشان نافذة الصلاحيات ما تغطّيش شاشة البداية
+adb install -g -r "$APK"
 
 echo "==== ٢) الحزمة متثبتة؟ ===="
 adb shell pm list packages | grep -F "$PKG" || { echo "FAIL: الحزمة مش متثبتة"; exit 1; }
 adb shell dumpsys package "$PKG" | grep -E 'versionName|versionCode' | head -2
 
 echo "==== ٣) فتح التطبيق ===="
+adb shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null || true
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb shell am force-stop "$PKG" || true
 adb shell am start -W -n "$ACT"
+# لو ظهرت نافذة صلاحيات أو إعلان نظام، اقفلها قبل التصوير
+sleep 2; adb shell input keyevent KEYCODE_BACK || true; sleep 1
 adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true
 
-echo "==== ٤) تصوير ===="
+echo "==== ٤) إيه اللي في المقدمة قبل التصوير ===="
+adb shell dumpsys activity activities | grep -m1 'mResumedActivity' || true
+
+echo "==== ٥) تصوير ===="
 mkdir -p shots
 sleep 3;  adb exec-out screencap -p > shots/startup-03s.png
 sleep 5;  adb exec-out screencap -p > shots/startup-08s.png

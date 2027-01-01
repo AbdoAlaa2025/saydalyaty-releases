@@ -14,8 +14,10 @@ on:
         required: true
         default: "v0.4.102"
 
+# contents: write مش عشان يكتب حاجة — المسودة بتتعمل قبل النشر، والـAPI بيخفي
+# المسودات عن التوكن اللي معاه read بس. من غيرها البوابة مش بتلاقي النسخة الجديدة.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   upgrade:

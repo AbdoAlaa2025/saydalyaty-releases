@@ -42,7 +42,17 @@ jobs:
           set -euo pipefail
           mkdir -p apks
           gh release download "$OLD_TAG" --pattern '*.apk' --dir apks/old --repo "${{ github.repository }}"
-          gh release download "$NEW_TAG" --pattern '*.apk' --dir apks/new --repo "${{ github.repository }}"
+          # gh release download بيدوّر على تاج، والمسودة ملهاش tag ref قبل النشر — فبنجيبها بالـAPI بالـid
+          RELS="$(gh api "repos/${{ github.repository }}/releases?per_page=60" --jq '[.[]|{id:.id,tag:.tag_name,draft:.draft}]')"
+          NEW_ID="$(printf '%s' "$RELS" | jq -r --arg t "$NEW_TAG" '[.[]|select(.tag==$t)][0].id // empty')"
+          if [ -z "$NEW_ID" ]; then echo "::error::مش لاقي إصدار $NEW_TAG لا مسودة ولا منشور"; exit 1; fi
+          mkdir -p apks/new
+          printf '%s' "$RELS" >/dev/null
+          gh api "repos/${{ github.repository }}/releases/$NEW_ID/assets" --jq '.[]|select(.name|endswith(".apk"))|[.id,.name]|@tsv' |
+            while IFS=$'\t' read -r aid aname; do
+              gh api "repos/${{ github.repository }}/releases/assets/$aid" -H 'Accept: application/octet-stream' > "apks/new/$aname"
+            done
+          ls -l apks/new
           ls -l apks/old apks/new
           echo "OLD_APK=$(ls apks/old/*.apk | head -1)" >> "$GITHUB_ENV"
           echo "NEW_APK=$(ls apks/new/*.apk | head -1)" >> "$GITHUB_ENV"

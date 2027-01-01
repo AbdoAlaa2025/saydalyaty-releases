@@ -31,6 +31,7 @@ proof = {
     'texts': int(env('EMU_TEXTS', '0')),
     'text_mode': env('EMU_TEXT_MODE', 'uiautomator'),
     'foreground': 'app' if env('EMU_FG') == '1' else 'not-app',
+    'screen': env('EMU_SCREEN'),
     'run_id': run_id,
     'run_url': ('https://github.com/%s/actions/runs/%s' % (env('EMU_REPO'), run_id)) if run_id else '',
     'verified_at': datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z'),
@@ -257,6 +258,23 @@ else
   [ "$TEXTS" -ge 3 ] && [ "$DUMP_PKG" = "$PKG" ] && TEXT_OK=1
 fi
 
+echo "== ٢.٥) بصمة الشاشة ونصوص الخطأ"
+# درس من تطبيق تاني: بوابة بتشوف «ألوان ومساحة» بتعدّي على شاشة خطأ حمرا.
+# الشرط هنا: بصمة معروفة بترسمها الشاشة الحقيقية، ومفيش أي أثر خطأ/استثناء على الشاشة.
+SCREEN_MARK=""
+ERR_HITS=""
+DUMP_S="ui-smoke-clean.xml"; [ -f "$DUMP_S" ] || DUMP_S=ui-smoke.xml
+if [ -f "$DUMP_S" ]; then
+  SCREEN_MARK="$(grep -o 'EMU-SCREEN: [A-Za-z0-9_-]*' "$DUMP_S" 2>/dev/null | head -1 | sed 's/EMU-SCREEN: //' || true)"
+  ERR_HITS="$(grep -o 'text="[^"]*"' "$DUMP_S" 2>/dev/null | sed 's/^text="//;s/"$//' | grep -aiE 'uncaught|typeerror|referenceerror|syntaxerror|exception|traceback|is not a function|undefined is not|null is not|net::|err_[a-z]+|java\.lang\.|android\.content\.|something went wrong|stack trace' | head -5 || true)"
+fi
+[ -n "$SCREEN_MARK" ] || SCREEN_MARK="$(printf '%s' "$LOGCAT_ALL" | grep -o 'EMU-SCREEN: [A-Za-z0-9_-]*' | tail -1 | sed 's/EMU-SCREEN: //' || true)"
+export EMU_SCREEN="$SCREEN_MARK"
+echo "   بصمة الشاشة: ${SCREEN_MARK:-مفيش}"
+if [ -n "$ERR_HITS" ]; then echo "   نصوص خطأ على الشاشة:"; printf '%s\n' "$ERR_HITS" | sed 's/^/     · /'; else echo "   نصوص خطأ على الشاشة: مفيش"; fi
+SCREEN_OK=0; [ -n "$SCREEN_MARK" ] && SCREEN_OK=1
+ERR_OK=0; [ -z "$ERR_HITS" ] && ERR_OK=1
+
 echo "== ٣) الـactivity اللي في المقدمة بتاعة التطبيق؟"
 FG="$(adb shell dumpsys activity activities 2>/dev/null | tr -d '\r' | grep -m3 -E 'topResumedActivity|ResumedActivity' | head -3)"
 echo "   $FG"
@@ -267,14 +285,16 @@ echo "SMOKE-SHOT-COLORS: $COLORS"
 echo "SMOKE-SHOT-AREA: $AREA"
 echo "SMOKE-APP-TEXT: $TEXTS nodes (package ${DUMP_PKG:-none}) · mode ${TEXT_MODE:-uiautomator}"
 echo "SMOKE-FOREGROUND: $([ "$FG_OK" = 1 ] && echo app || echo not-app)"
-if [ "$SHOT_OK" = 1 ] && [ "$TEXT_OK" = 1 ] && [ "$FG_OK" = 1 ]; then
-  echo "SMOKE: PASS ($PKG — صورة فيها $COLORS لون و$AREA مساحة غير الخلفية، $TEXTS نص من التطبيق، والـactivity بتاعته في المقدمة، ومفيش كراش)"
+if [ "$SHOT_OK" = 1 ] && [ "$TEXT_OK" = 1 ] && [ "$FG_OK" = 1 ] && [ "$SCREEN_OK" = 1 ] && [ "$ERR_OK" = 1 ]; then
+  echo "SMOKE: PASS ($PKG — صورة فيها $COLORS لون و$AREA مساحة غير الخلفية، $TEXTS نص من التطبيق، بصمة الشاشة ${SCREEN_MARK}, مفيش نص خطأ، والـactivity بتاعته في المقدمة، ومفيش كراش)"
   write_proof PASS
 else
   REASONS=""
   [ "$SHOT_OK" = 1 ] || REASONS="$REASONS الصورة فاضية/بلا محتوى($COLORS لون · مساحة $AREA);"
   [ "$TEXT_OK" = 1 ] || REASONS="$REASONS نص التطبيق مش ظاهر($TEXTS);"
   [ "$FG_OK" = 1 ] || REASONS="$REASONS المقدمة مش التطبيق;"
+  [ "$SCREEN_OK" = 1 ] || REASONS="$REASONS مفيش بصمة شاشة معروفة (EMU-SCREEN);"
+  [ "$ERR_OK" = 1 ] || REASONS="$REASONS على الشاشة نص خطأ/استثناء;"
   echo "SMOKE: NOT VERIFIED —$REASONS"
   write_proof NOT_VERIFIED
   adb logcat -d > logcat-smoke.txt 2>/dev/null || true

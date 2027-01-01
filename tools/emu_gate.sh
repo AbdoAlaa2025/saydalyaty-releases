@@ -27,6 +27,9 @@ except Exception as e:
 problems = []
 if p.get('status') != 'PASS':
     problems.append('الحالة %r مش PASS' % p.get('status'))
+# بصمة الشاشة: مفيش نشر من إثبات مش مثبت إنه شاف شاشة التطبيق الحقيقية
+if not str(p.get('screen') or '').strip():
+    problems.append('الإثبات مش فيه بصمة شاشة (screen) — مش مثبت إن الشاشة الحقيقية هي اللي اتفحصت')
 if p.get('apk_sha256') != sha:
     problems.append('البصمة في الإثبات %r مش بصمة الـAPK %r' % (p.get('apk_sha256'), sha))
 if str(p.get('version', '')) != version:
@@ -46,7 +49,7 @@ if problems:
     for x in problems:
         print('   - ' + x)
     sys.exit(17)
-print('   emu-smoke: PASS · %s · %s لون · %s نص · مقدمة %s · %s'
+print('   emu-smoke: PASS · %s · %s لون · %s نص · مقدمة %s · شاشة %s · %s'
       % (p.get('package', '?'), p.get('colors', '?'), p.get('texts', '?'),
-         p.get('foreground', '?'), p.get('verified_at', '?')))
+         p.get('foreground', '?'), p.get('screen', '?'), p.get('verified_at', '?')))
 PY

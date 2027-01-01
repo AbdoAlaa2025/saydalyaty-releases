@@ -18,6 +18,9 @@ echo "==== ٣) فتح التطبيق ===="
 adb shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null || true
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb shell am force-stop "$PKG" || true
+# نوافذ النظام (ANR بتاع اللانشر، تقارير كراش) بتظهر فوق التطبيق في المحاكي وتفسد اللقطة
+adb shell settings put global hide_error_dialogs 1 2>/dev/null || true
+
 adb shell am start -W -n "$ACT"
 # نافذة صلاحيات أو إعلان نظام ممكن يغطّي الشاشة — بنقفلها بس لو هي اللي في المقدمة،
 # وممنوع نضغط BACK والتطبيق نفسه في المقدمة (الضغط بيقفله ويرجع للهوم).

@@ -29,8 +29,9 @@ on:
         description: "google_apis = Pixel launcher · default = AOSP Launcher3"
         required: false
         default: "google_apis"
+# contents: write عشان الـAPI يشوف المسودة (النشر بيحصل بعد البوابة)
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   smoke:
@@ -47,9 +48,11 @@ jobs:
           set -euo pipefail
           if [ -n "$TAG" ]; then
             # إصدار (draft أو خاص): بننزّل الأصل بتوكن الريبو — مفيش لينك عام خالص
+            # releases/tags/$TAG بيرجع 404 للمسودة (المسودة ملهاش تاج قبل النشر)، فبندوّر في القايمة بالـtag_name
             URL="$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
-              | python3 -c 'import json,sys;d=json.load(sys.stdin);a=[x for x in d.get("assets",[]) if x["name"].endswith(".apk")];print(a[0]["url"] if a else "")')"
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases?per_page=60" \
+              | TAG="$TAG" python3 -c 'import json,os,sys;d=json.load(sys.stdin);t=os.environ["TAG"];r=[x for x in d if x.get("tag_name")==t];a=[x for x in (r[0].get("assets",[]) if r else []) if x["name"].endswith(".apk")];print(a[0]["url"] if a else "")')"
+            [ -n "$URL" ] || { echo "::error::مفيش إصدار $TAG (مسودة أو منشور) فيه APK"; exit 1; }
             [ -n "$URL" ] || { echo "::error::مفيش APK في الإصدار $TAG"; exit 1; }
             curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" "$URL" -o app.apk
           elif [ -n "$APK_URL" ]; then

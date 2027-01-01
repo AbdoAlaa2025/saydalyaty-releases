@@ -77,6 +77,11 @@ adb logcat -c >/dev/null 2>&1 || true
 
 echo "== فتح التطبيق"
 # monkey كان بيخرج بصفر من غير ما يفتح حاجة لما فيه ANR في تطبيق نظام تاني (شوفناها على API 34).
+# دايلوج أندرويد «Viewing full screen» بيتصور بدل شاشة التطبيق وبيعدّي بوابة ألوان/مساحة.
+# بنقفل تأكيد الوضع الغامر من أصله قبل أي فتح.
+adb shell settings put secure immersive_mode_confirmations confirmed >/dev/null 2>&1 || true
+adb shell settings put secure policy_control null >/dev/null 2>&1 || true
+
 # الفتح الصريح بـam start مع اسم الـactivity من الـbadging هو الطريقة اللي بتفتح فعلًا.
 ACT="$(printf '%s' "$BADGING_FULL" | grep -oE "launchable-activity: name='[^']+'" | sed -E "s/.*name='([^']+)'/\1/" | head -1)"
 echo "SMOKE-ACTIVITY: ${ACT:-none}"
@@ -232,8 +237,19 @@ echo "   ألوان فريدة: $COLORS · مساحة غير الخلفية: $AR
 # العدّاد لوحده مؤشر ضعيف على تصميم مسطّح (شاشة سليمة بتطلع ١٧٦ لون). المساحة **أرضية فقط**
 # ضد الشاشة الفاضية — مش حكم على التصميم: تصميم كروت بيضا على خلفية فاتحة بيطلع ٠٫٠٨ وهو سليم.
 SHOT_OK=0
-if [ "$COLORS" -ge 60 ] && python3 -c "import sys; sys.exit(0 if float('$AREA') >= 0.05 else 1)"; then
-  SHOT_OK=1
+shot_ok() { [ "${1:-0}" -ge 60 ] && python3 -c "import sys; sys.exit(0 if float('${2:-0}') >= 0.05 else 1)"; }
+shot_ok "$COLORS" "$AREA" && SHOT_OK=1
+# أول تشغيل بعد أي تعديل ممكن يطلع أسود بلون واحد — إعادة تصوير بدل الحكم على أول فريم
+if [ "$SHOT_OK" != 1 ]; then
+  for attempt in 1 2 3 4 5 6; do
+    sleep 3
+    shot shot-smoke-retry-$attempt.png
+    RAW="$(python3 tools/png_colors.py shot-smoke-retry-$attempt.png 2>/dev/null | head -1)"
+    COLORS="$(printf '%s' "$RAW" | sed -nE 's/.*COLORS=([0-9]+).*/\1/p')"; COLORS="${COLORS:-0}"
+    AREA="$(printf '%s' "$RAW" | sed -nE 's/.*AREA=([0-9.]+).*/\1/p')"; AREA="${AREA:-0.000}"
+    echo "   إعادة تصوير $attempt: ألوان $COLORS · مساحة $AREA"
+    if shot_ok "$COLORS" "$AREA"; then SHOT=shot-smoke-retry-$attempt.png; SHOT_OK=1; break; fi
+  done
 fi
 
 TEXT_MODE="${EMU_TEXT_MODE:-uiautomator}"
@@ -272,7 +288,22 @@ fi
 export EMU_SCREEN="$SCREEN_MARK"
 echo "   بصمة الشاشة: ${SCREEN_MARK:-مفيش}"
 if [ -n "$ERR_HITS" ]; then echo "   نصوص خطأ على الشاشة:"; printf '%s\n' "$ERR_HITS" | sed 's/^/     · /'; else echo "   نصوص خطأ على الشاشة: مفيش"; fi
-SCREEN_OK=0; [ -n "$SCREEN_MARK" ] && SCREEN_OK=1
+# اسم الشاشة لازم يكون من قايمة معروفة — أي اسم غامض أو جديد = فشل لحد ما يتسجل
+KNOWN_SCREENS="${EMU_SCREENS:-home}"
+SCREEN_OK=0
+if [ -n "$SCREEN_MARK" ]; then
+  case " $KNOWN_SCREENS " in *" $SCREEN_MARK "*) SCREEN_OK=1;; esac
+fi
+# دايلوج نظام فوق التطبيق: نصوص معروفة، أو عقدة من حزمة android نفسها
+DLG_HITS=""
+if [ -f "$DUMP_S" ]; then
+  DLG_HITS="$( (grep -o 'text="[^"]*"' "$DUMP_S"; grep -o 'content-desc="[^"]*"' "$DUMP_S") 2>/dev/null \
+    | sed 's/^[a-z-]*="//;s/"$//' \
+    | grep -aiE 'viewing full screen|immersive mode|got it|^تم$|^السماح$|^allow$|while using the app|أثناء استخدام التطبيق|isn.t responding|مش بيستجيب|close app|إغلاق التطبيق|wait|^انتظر$' | head -5 || true)"
+  if grep -q 'package="android"' "$DUMP_S" 2>/dev/null; then DLG_HITS="${DLG_HITS}${DLG_HITS:+ · }حزمة android ظاهرة"; fi
+fi
+DLG_OK=0; [ -z "$DLG_HITS" ] && DLG_OK=1
+echo "   دايلوج نظام فوق التطبيق: ${DLG_HITS:-مفيش}"
 ERR_OK=0; [ -z "$ERR_HITS" ] && ERR_OK=1
 
 echo "== ٣) الـactivity اللي في المقدمة بتاعة التطبيق؟"
@@ -285,7 +316,7 @@ echo "SMOKE-SHOT-COLORS: $COLORS"
 echo "SMOKE-SHOT-AREA: $AREA"
 echo "SMOKE-APP-TEXT: $TEXTS nodes (package ${DUMP_PKG:-none}) · mode ${TEXT_MODE:-uiautomator}"
 echo "SMOKE-FOREGROUND: $([ "$FG_OK" = 1 ] && echo app || echo not-app)"
-if [ "$SHOT_OK" = 1 ] && [ "$TEXT_OK" = 1 ] && [ "$FG_OK" = 1 ] && [ "$SCREEN_OK" = 1 ] && [ "$ERR_OK" = 1 ]; then
+if [ "$SHOT_OK" = 1 ] && [ "$TEXT_OK" = 1 ] && [ "$FG_OK" = 1 ] && [ "$SCREEN_OK" = 1 ] && [ "$ERR_OK" = 1 ] && [ "$DLG_OK" = 1 ]; then
   echo "SMOKE: PASS ($PKG — صورة فيها $COLORS لون و$AREA مساحة غير الخلفية، $TEXTS نص من التطبيق، بصمة الشاشة ${SCREEN_MARK}, مفيش نص خطأ، والـactivity بتاعته في المقدمة، ومفيش كراش)"
   write_proof PASS
 else
@@ -295,6 +326,7 @@ else
   [ "$FG_OK" = 1 ] || REASONS="$REASONS المقدمة مش التطبيق;"
   [ "$SCREEN_OK" = 1 ] || REASONS="$REASONS مفيش بصمة شاشة معروفة (EMU-SCREEN);"
   [ "$ERR_OK" = 1 ] || REASONS="$REASONS على الشاشة نص خطأ/استثناء;"
+  [ "$DLG_OK" = 1 ] || REASONS="$REASONS دايلوج نظام فوق التطبيق($DLG_HITS);"
   echo "SMOKE: NOT VERIFIED —$REASONS"
   write_proof NOT_VERIFIED
   adb logcat -d > logcat-smoke.txt 2>/dev/null || true

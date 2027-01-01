@@ -106,15 +106,16 @@ if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
 fi
 gh release upload "$TAG" "$APK" "$tmp/test-proof.json" --repo "$REPO" --clobber
 
-# ===== فحص الإيميوليتر: التطبيق بيركب ويفتح وشاشته فيها محتوى (على المسودة، قبل النشر) =====
+# ===== فحص الإيميوليتر: بيركب ويفتح والشاشة فيها محتوى — على المسودة قبل النشر =====
 echo "— فحص الإيميوليتر (emu-smoke) على المسودة قبل النشر"
-gh workflow run emu-smoke.yml --repo "$REPO" -f tag="$TAG" -f version="$VERSION" >/dev/null 2>&1 || {
+APK_SHA="$(sha256sum "$APK" | cut -d' ' -f1)"
+gh workflow run emu-smoke.yml --repo "$REPO" -f tag="$TAG" -f version="$VERSION" -f apk_sha256="$APK_SHA" >/dev/null 2>&1 || {
   echo "::error::مش قادر أشغّل emu-smoke — النشر اتوقف" >&2; gh release edit "$TAG" --repo "$REPO" --draft=true >/dev/null 2>&1 || true; exit 3; }
 sleep 12
 RID="$(gh run list --repo "$REPO" --workflow emu-smoke.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 SMOKE=""
 for i in $(seq 1 40); do
-  ST="$(gh run view "$RID" --repo "$REPO" --json status,conclusion --jq '.status+"/"+(.conclusion//"")' 2>/dev/null || echo "unknown")"
+  ST="$(gh run view "$RID" --repo "$REPO" --json status,conclusion --jq '.status+"/"+(.conclusion//"")' 2>/dev/null || echo unknown)"
   case "$ST" in
     completed/success) SMOKE=ok; break ;;
     completed/*) SMOKE=fail; break ;;
@@ -126,7 +127,15 @@ if [ "$SMOKE" != "ok" ]; then
   gh release edit "$TAG" --repo "$REPO" --draft=true >/dev/null 2>&1 || true
   exit 3
 fi
-echo "   emu-smoke عدّى: التطبيق بيركب ويفتح والشاشة فيها محتوى (run $RID)"
+# الإثبات نفسه: نفس البصمة ونفس النسخة، ومش أقدم من ٧ أيام
+mkdir -p site
+rm -f site/emu-proof.json
+gh run download "$RID" --repo "$REPO" --pattern 'emu-proof.json' --dir site >/dev/null 2>&1 || true
+if ! EMU_PROOF="site/emu-proof.json" bash tools/emu_gate.sh "$APK" "$VERSION" "$VC"; then
+  echo "::error::إثبات emu-smoke مش صالح — الإصدار هيفضل draft" >&2
+  gh release edit "$TAG" --repo "$REPO" --draft=true >/dev/null 2>&1 || true
+  exit 3
+fi
 
 echo "— التأكد إن الإصدار منشور مش draft"
 public=0

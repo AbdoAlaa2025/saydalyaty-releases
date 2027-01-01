@@ -19,7 +19,10 @@ adb shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null || true
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>/dev/null || true
 adb shell am force-stop "$PKG" || true
 # نوافذ النظام (ANR بتاع اللانشر، تقارير كراش) بتظهر فوق التطبيق في المحاكي وتفسد اللقطة
+# مش بنخفي عطل التطبيق: بنخفي نوافذ النظام (ANR اللانشر) وبنسجّلها في اللوج
 adb shell settings put global hide_error_dialogs 1 2>/dev/null || true
+echo "  hide_error_dialogs=1 (نوافذ ANR بتاعة النظام متخفية — التطبيق نفسه لو وقع بيتسجل في logcat)"
+adb shell dumpsys window 2>/dev/null | grep -m1 'mCurrentFocus' || true
 
 adb shell am start -W -n "$ACT"
 # نافذة صلاحيات أو إعلان نظام ممكن يغطّي الشاشة — بنقفلها بس لو هي اللي في المقدمة،

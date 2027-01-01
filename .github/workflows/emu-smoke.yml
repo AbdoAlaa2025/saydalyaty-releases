@@ -17,6 +17,10 @@ on:
         description: "اسم للـartifact (نسخة/رقم البناء)"
         required: true
         default: dev
+      version_code:
+        description: "رقم النسخة (اختياري) — بيتحط في الإثبات لو البوابة بتقارن بيه"
+        required: false
+        default: ""
       apk_sha256:
         description: "بصمة الـAPK المتوقعة (اختياري لكن إلزامي في متجري) — لو مختلفتش الفحص بيقف"
         required: false
@@ -72,6 +76,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: فحص على المحاكي
+        env:
+          # الإثبات لازم يحمل نفس اسم النسخة اللي البوابة بتقارن بيه
+          EMU_VERSION: ${{ inputs.version }}
+          VC: ${{ inputs.version_code }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ inputs.api }}

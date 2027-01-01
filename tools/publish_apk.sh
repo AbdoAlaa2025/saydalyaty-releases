@@ -130,7 +130,7 @@ fi
 # الإثبات نفسه: نفس البصمة ونفس النسخة، ومش أقدم من ٧ أيام
 mkdir -p site
 rm -f site/emu-proof.json
-gh run download "$RID" --repo "$REPO" --pattern 'emu-proof.json' --dir site >/dev/null 2>&1 || true
+gh run download "$RID" --repo "$REPO" -n "smoke-$VERSION" --dir site >/dev/null 2>&1 || true
 if ! EMU_PROOF="site/emu-proof.json" bash tools/emu_gate.sh "$APK" "$VERSION" "$VC"; then
   echo "::error::إثبات emu-smoke مش صالح — الإصدار هيفضل draft" >&2
   gh release edit "$TAG" --repo "$REPO" --draft=true >/dev/null 2>&1 || true

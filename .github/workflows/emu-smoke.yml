@@ -1,0 +1,63 @@
+name: emu-smoke
+# فحص دخان لأي APK على محاكي أندرويد حقيقي (الـrunner عنده KVM).
+# الهدف: يمنع نشر نسخة بتفتح على شاشة بيضا أو بتقع، قبل ما توصل للمستخدم.
+# مش مربوط بأي تطبيق: بياخد رابط APK، وبيقرا اسم الحزمة من الـAPK نفسه.
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "رابط تنزيل مباشر للـAPK (لازم يكون متاح للـrunner)"
+        required: true
+      version:
+        description: "اسم للـartifact (نسخة/رقم البناء)"
+        required: true
+        default: dev
+      api:
+        description: "مستوى أندرويد للمحاكي (33 أو 34)"
+        required: false
+        default: "34"
+      target:
+        description: "google_apis = Pixel launcher · default = AOSP Launcher3"
+        required: false
+        default: "google_apis"
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: نزّل الـAPK
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "$APK_URL" -o app.apk
+          ls -l app.apk
+          unzip -tq app.apk >/dev/null && echo "zip ok"
+          echo "sha256: $(sha256sum app.apk | cut -d' ' -f1)"
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: فحص على المحاكي
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api }}
+          target: ${{ inputs.target }}
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/emu_smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-${{ inputs.version }}
+          path: |
+            shot-*.png
+            ui-*.xml
+            logcat-smoke.txt
